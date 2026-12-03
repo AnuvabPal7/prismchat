@@ -5,7 +5,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { ChatWorkspace } from './components/ChatWorkspace';
 import { PersonalizationPanel } from './components/PersonalizationPanel';
 import { Sidebar } from './components/Sidebar';
-import { api } from './services/api';
+import { api, API_BASE } from './services/api';
 import type {
   AnalyticsResponse,
   AuthResponse,
@@ -114,8 +114,7 @@ export default function App() {
     const connect = () => {
       if (cancelled) return;
       setWsStatus('connecting');
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      const socket = new WebSocket(API_BASE.replace(/^http/, 'ws') + '/ws');
       wsRef.current = socket;
 
       socket.onopen = () => {

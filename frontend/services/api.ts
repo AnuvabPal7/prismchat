@@ -9,6 +9,8 @@ import type {
   UserPreferences,
 } from '../types';
 
+export const API_BASE = 'https://prismchat-znfd.onrender.com';
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -22,7 +24,7 @@ async function request<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(path, { ...options, headers });
+  const response = await fetch(API_BASE + path, { ...options, headers });
   if (response.status === 204) {
     return undefined as T;
   }
