@@ -1,0 +1,31 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: prismchat-backend
+  data:
+    mongodb:
+      # Local development: uses AB_PASSWORD from Windows Environment Variables.
+      # Deployment: uses MONGODB_URI if provided.
+      uri: "${MONGODB_URI:mongodb+srv://anuvab7903_db_user:${AB_PASSWORD}@cluster0.9zjr2by.mongodb.net/prismchat?retryWrites=true&w=majority}"
+      auto-index-creation: true
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+    expiration-ms: 86400000
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
+  admin:
+    passcode: ${ADMIN_PASSCODE:}
+  groq:
+    api-key: ${GROQ_API_KEY:}
+    model: ${GROQ_MODEL:openai/gpt-oss-120b}
+    base-url: https://api.groq.com/openai/v1
+  llm:
+    provider: ${LLM_PROVIDER:}
+  rate-limit:
+    max-requests-per-minute: 20
+  cache:
+    ttl-seconds: 300

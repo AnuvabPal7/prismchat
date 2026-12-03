@@ -1,0 +1,6 @@
+{
+  "name": "PrismChat",
+  "description": "Real-time AI conversational workspace with JWT authentication, WebSocket streaming, personalized assistant settings, and admin analytics, paired with a Spring Boot backend.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
