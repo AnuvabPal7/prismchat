@@ -28,6 +28,7 @@ public class ChatService {
     private final RateLimiterService rateLimiterService;
 
     private static final int DAILY_MESSAGE_LIMIT = 5;
+    private static final int DAILY_NETWORK_LIMIT = 5;
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
 
     public List<ChatSession> getUserSessions(String userId) {
@@ -70,15 +71,23 @@ public class ChatService {
         return messageRepository.findBySessionIdOrderByCreatedAtAsc(sessionId);
     }
 
-    public Map<String, Object> sendMessage(String userId, String sessionId, ApiDtos.SendMessageRequest req) {
+    public Map<String, Object> sendMessage(String userId, String sessionId, ApiDtos.SendMessageRequest req, String clientIp) {
         if (!rateLimiterService.allowRequest(userId)) {
             throw new IllegalStateException("Rate limit exceeded. Please wait a moment before sending another message.");
         }
+
         Instant startOfToday = LocalDate.now(IST).atStartOfDay(IST).toInstant();
         long usedToday = messageRepository.countByUserIdAndRoleAndCreatedAtAfter(
                 userId, ChatMessage.MessageRole.assistant, startOfToday);
         if (usedToday >= DAILY_MESSAGE_LIMIT) {
             throw new IllegalStateException("Rate limit exceeded: you can send " + DAILY_MESSAGE_LIMIT + " messages per day. Please try again tomorrow.");
+        }
+        if (StringUtils.hasText(clientIp)) {
+            long usedByNetwork = messageRepository.countByClientIpAndRoleAndCreatedAtAfter(
+                    clientIp, ChatMessage.MessageRole.assistant, startOfToday);
+            if (usedByNetwork >= DAILY_NETWORK_LIMIT) {
+                throw new IllegalStateException("Rate limit exceeded: this network has used its " + DAILY_NETWORK_LIMIT + " messages for today. Please try again tomorrow.");
+            }
         }
 
         User user = userRepository.findById(userId)
@@ -95,6 +104,7 @@ public class ChatService {
                 .role(ChatMessage.MessageRole.user)
                 .content(req.content().trim())
                 .category(activeCategory)
+                .clientIp(clientIp)
                 .build());
 
         LlmService.GenerationResult result = llmService.generateReply(
@@ -110,6 +120,7 @@ public class ChatService {
                 .role(ChatMessage.MessageRole.assistant)
                 .content(result.content())
                 .category(activeCategory)
+                .clientIp(clientIp)
                 .latencyMs(result.latencyMs())
                 .cached(result.cached())
                 .build());
@@ -130,6 +141,17 @@ public class ChatService {
                 "userMessage", userMessage,
                 "assistantMessage", assistantMessage
         );
+    }
+
+    /** Picks the caller's real address: Cloudflare header first, then X-Forwarded-For, then the socket address. */
+    public static String resolveClientIp(String cfConnectingIp, String forwardedFor, String remoteAddr) {
+        if (StringUtils.hasText(cfConnectingIp)) {
+            return cfConnectingIp.trim();
+        }
+        if (StringUtils.hasText(forwardedFor)) {
+            return forwardedFor.split(",")[0].trim();
+        }
+        return remoteAddr;
     }
 
     public ChatMessage submitFeedback(String userId, String messageId, ApiDtos.FeedbackRequest req) {

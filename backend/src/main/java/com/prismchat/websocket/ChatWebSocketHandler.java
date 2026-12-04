@@ -59,11 +59,19 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             String category = payload.path("category").asText("Learning");
 
             sendJson(session, Map.of("type", "chat:typing", "sessionId", chatSessionId, "typing", true));
+            String remoteAddr = session.getRemoteAddress() != null && session.getRemoteAddress().getAddress() != null
+                    ? session.getRemoteAddress().getAddress().getHostAddress()
+                    : null;
+            String clientIp = ChatService.resolveClientIp(
+                    session.getHandshakeHeaders().getFirst("CF-Connecting-IP"),
+                    session.getHandshakeHeaders().getFirst("X-Forwarded-For"),
+                    remoteAddr);
             try {
                 Map<String, Object> result = chatService.sendMessage(
                         userId,
                         chatSessionId,
-                        new ApiDtos.SendMessageRequest(content, category)
+                        new ApiDtos.SendMessageRequest(content, category),
+                        clientIp
                 );
                 sendJson(session, Map.of(
                         "type", "chat:complete",

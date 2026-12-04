@@ -12,6 +12,7 @@ public interface ChatMessageRepository extends MongoRepository<ChatMessage, Stri
     Optional<ChatMessage> findByIdAndUserId(String id, String userId);
     long countByUserId(String userId);
     long countByUserIdAndRoleAndCreatedAtAfter(String userId, ChatMessage.MessageRole role, Instant after);
+    long countByClientIpAndRoleAndCreatedAtAfter(String clientIp, ChatMessage.MessageRole role, Instant after);
     long countByRole(ChatMessage.MessageRole role);
     long countByRating(Integer rating);
     List<ChatMessage> findTop50ByRatingIsNotNullOrderByCreatedAtDesc();

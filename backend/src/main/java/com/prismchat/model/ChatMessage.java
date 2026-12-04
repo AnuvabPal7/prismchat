@@ -35,6 +35,9 @@ public class ChatMessage {
 
     private String category;
 
+    @Indexed
+    private String clientIp;
+
     private long latencyMs;
 
     private boolean cached;

@@ -4,6 +4,7 @@ import com.prismchat.dto.ApiDtos;
 import com.prismchat.model.ChatMessage;
 import com.prismchat.model.ChatSession;
 import com.prismchat.service.ChatService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -66,9 +67,14 @@ public class ChatController {
     public ResponseEntity<Map<String, Object>> sendMessage(
             Authentication authentication,
             @PathVariable String sessionId,
-            @Valid @RequestBody ApiDtos.SendMessageRequest request
+            @Valid @RequestBody ApiDtos.SendMessageRequest request,
+            HttpServletRequest httpRequest
     ) {
-        return ResponseEntity.ok(chatService.sendMessage(authentication.getName(), sessionId, request));
+        String clientIp = ChatService.resolveClientIp(
+                httpRequest.getHeader("CF-Connecting-IP"),
+                httpRequest.getHeader("X-Forwarded-For"),
+                httpRequest.getRemoteAddr());
+        return ResponseEntity.ok(chatService.sendMessage(authentication.getName(), sessionId, request, clientIp));
     }
 
     @PostMapping("/messages/{messageId}/feedback")
