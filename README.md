@@ -1,121 +1,119 @@
 # PrismChat
 
-A full-stack, real-time AI assistant for **learning, development, creation, research, and career growth**. Users sign up, chat with a Gemini-powered assistant over WebSockets, review past conversations, rate answers, and personalize the bot. Admins get a usage and quality dashboard.
+A full-stack, real-time AI assistant for **learning, development, creation, research, and career growth**. Users sign up, chat with a Groq-powered assistant over WebSockets, review past conversations, rate answers, and personalize the bot. Admins get a usage and quality dashboard.
+
+**Live demo:** https://prismchat-iota.vercel.app
+
+> The backend runs on Render's free tier, so it sleeps when idle. The first request after a quiet period can take about a minute.
 
 ## Features
 
 - **Authentication:** sign up and log in with JWT, bcrypt password hashing, protected API routes.
-- **Real-time chat:** WebSocket streaming of replies, with a REST fallback.
+- **Real-time chat:** WebSocket delivery with a typing indicator, and an automatic REST fallback when the socket is down.
 - **Purpose-based modes:** Learning, Development, Creation, Research, and Career. Each mode gives the AI different instructions (for example, step-by-step teaching versus honest interview feedback).
-- **Guardrails:** the system prompt keeps the assistant on topic, refuses harmful requests, tells it not to invent facts or sources, and stops user style notes from overriding the rules.
+- **Guardrails:** the system prompt keeps the assistant on topic, makes it refuse off-topic and harmful requests, tells it not to invent facts or sources, and stops user style notes from overriding the rules.
+- **Usage limits:** 5 AI replies per day per account and 5 per day per network address (resets at midnight IST), plus a per-minute rate limit. All are counted in MongoDB, so they survive restarts.
 - **Chat history:** create, rename, delete, and reopen conversations.
 - **Personalization:** chatbot name, theme (light/dark), language, default mode, and custom style notes.
 - **Feedback:** thumbs up/down with an optional comment on each answer.
 - **Admin analytics:** usage, active users, mode breakdown, ratings, response latency, and cache hit rate.
-- **Reliability and security:** per-user rate limiting, response caching, input validation, and CORS.
+- **Reliability and security:** response caching, input validation, and CORS restricted to the deployed frontend.
+
+## Screenshots
+
+### Admin dashboard
+![Admin dashboard](screenshots/dashboard.png)
+
+### Chat modes and guardrails
+![Chat feature](screenshots/feature.png)
+
+### Protected API
+Requests without a JWT are rejected with a 401 and a JSON message.
+
+![Protected API](screenshots/protected-api.png)
+## Architecture
+
+```
+Browser (Vercel, React)
+   │  REST  /api/*        WebSocket  /ws
+   ▼
+Spring Boot API (Render, Docker)
+   ├──► MongoDB Atlas  (users, chat sessions, messages, feedback)
+   └──► Groq API       (LLM replies)
+```
+
+The frontend reads the backend address from the `API_BASE` constant in `frontend/services/api.ts`.
 
 ## Tech stack
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React 19, TypeScript, Tailwind CSS 4, Vite |
-| Backend A (default) | Node.js, Express, `ws`, SQLite (`node:sqlite`) |
-| Backend B (optional) | Java 21, Spring Boot 3.4, Spring Security, Spring Data MongoDB |
-| Database | SQLite (backend A), MongoDB / Atlas (backend B) |
-| AI | Groq (Llama models, default when `GROQ_API_KEY` is set) or Google Gemini |
+| Frontend | React 19, TypeScript, Tailwind CSS 4, Vite (hosted on Vercel) |
+| Backend | Java 21, Spring Boot 3.4, Spring Security, WebSocket (hosted on Render with Docker) |
+| Database | MongoDB Atlas |
+| AI | Groq API (`openai/gpt-oss-120b` by default) |
 | Auth | JWT |
 
-## How it runs
+`server.ts` is an optional Node + SQLite backend with the same API. It is used for quick local experiments and is not part of the deployment.
 
-`npm run dev` starts one Node process that serves the React app, the REST API, and the `/ws` WebSocket.
-
-By default the API is handled by the built-in Node backend (SQLite). To use the Spring Boot + MongoDB backend instead, set `SPRING_BACKEND_URL` and the Node server forwards every `/api` request and `/ws` connection to it. The browser always talks to one address, so the frontend needs no changes.
-
-```
-Browser ──► Node (Vite + Express, port 3000)
-              ├── default:  built-in API ──► SQLite
-              └── SPRING_BACKEND_URL set:  proxy /api and /ws ──► Spring Boot (port 8080) ──► MongoDB
-                                                                          └──► Gemini API
-```
-
-## Getting started
+## Run it locally
 
 ### Prerequisites
 
-- Node.js **22.5 or newer** (needed for the built-in `node:sqlite`)
-- A free API key from [Groq](https://console.groq.com/keys) or [Google AI Studio](https://aistudio.google.com)
-- For the Spring Boot backend only: JDK 21, Maven, and MongoDB (local or Atlas)
+- Node.js 22.5 or newer
+- JDK 21 and Maven
+- A MongoDB database (a free [Atlas](https://www.mongodb.com/atlas) cluster or a local MongoDB)
+- A free API key from [Groq](https://console.groq.com/keys)
 
-### Option A: Node backend (simplest)
+### 1. Start the backend
+
+Set these environment variables (Windows user variables, or `export` in your shell), then run Spring Boot:
+
+| Variable | Purpose |
+| --- | --- |
+| `MONGODB_URI` | MongoDB connection string with the database name, for example `mongodb+srv://USER:PASSWORD@cluster0.xxxxx.mongodb.net/prismchat?retryWrites=true&w=majority` |
+| `GROQ_API_KEY` | Groq API key |
+| `JWT_SECRET` | JWT signing secret, 32+ characters |
+| `CORS_ORIGINS` | Allowed frontend origins (default `http://localhost:3000,http://localhost:5173`) |
+| `GROQ_MODEL` | Optional Groq model ID (default `openai/gpt-oss-120b`) |
+| `ADMIN_PASSCODE` | Optional passcode required to claim the admin role |
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+Check http://localhost:8080/api/health. In IntelliJ, enable annotation processing (Lombok) and use JDK 21.
+
+### 2. Start the frontend
+
+In `frontend/services/api.ts`, set `API_BASE` to `'http://localhost:8080'`, then:
 
 ```bash
 npm install
-cp .env.example .env     # Windows PowerShell: Copy-Item .env.example .env
-# edit .env: set GROQ_API_KEY (or GEMINI_API_KEY) and JWT_SECRET
 npm run dev
 ```
 
 Open http://localhost:3000, create an account, and start chatting.
 
-### Option B: Spring Boot + MongoDB backend
-
-1. Set these environment variables (they are read by Spring, not by `.env`):
-
-   | Variable | Purpose |
-   | --- | --- |
-   | `MONGODB_URI` | MongoDB connection string, with the database name (for example `.../prismchat?retryWrites=true&w=majority`) |
-   | `GROQ_API_KEY` | Groq API key. If set, Groq is used for replies. |
-   | `GROQ_MODEL` | Optional Groq model ID (default `openai/gpt-oss-120b`) |
-   | `GEMINI_API_KEY` | Gemini API key (used when no Groq key is set) |
-   | `JWT_SECRET` | JWT signing secret, 32+ characters |
-   | `ADMIN_PASSCODE` | Optional admin passcode |
-   | `GEMINI_MODEL` | Optional Gemini model ID |
-   | `CORS_ORIGINS` | Allowed origins (default `http://localhost:3000,http://localhost:5173`) |
-
-2. Start the backend:
-
-   ```bash
-   cd backend
-   mvn spring-boot:run
-   ```
-
-   Check http://localhost:8080/api/health. In IntelliJ, enable **annotation processing** (Lombok) and use JDK 21.
-
-3. In the project root `.env`, set `SPRING_BACKEND_URL=http://localhost:8080`, then run `npm run dev` and open http://localhost:3000.
-
-To run the backend and a local MongoDB with Docker instead:
-
-```bash
-cd backend
-docker compose up --build
-```
-
 ### Admin access
 
-If `ADMIN_PASSCODE` is empty, the **first** user to register with `"claimAdmin": true` becomes the admin. If it is set, the passcode must be supplied when claiming admin.
+If `ADMIN_PASSCODE` is empty, the **first** user to register with `"claimAdmin": true` becomes the admin. Once an admin exists, further claims are rejected. If a passcode is set, it must be supplied when claiming.
 
 ```http
 POST /api/auth/register
 { "name": "Your Name", "email": "you@example.com", "password": "at-least-6-chars", "claimAdmin": true }
 ```
 
-## Configuration reference (Node backend)
+## Deployment
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `GROQ_API_KEY` | none | Groq API key. If set, Groq is used for replies. |
-| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq model ID |
-| `LLM_PROVIDER` | auto | Force `groq` or `gemini` |
-| `GEMINI_API_KEY` | none | Gemini API key (used when no Groq key is set) |
-| `GEMINI_MODEL` | set in code | Gemini model ID |
-| `JWT_SECRET` | random per start | JWT signing secret. Set it, or every restart logs users out. |
-| `ADMIN_PASSCODE` | empty | Passcode for claiming admin |
-| `PORT` | `3000` | Server port |
-| `SPRING_BACKEND_URL` | empty | Forward `/api` and `/ws` to a Spring Boot server |
+- **Backend (Render):** new Web Service from this repo, language **Docker**, root directory `backend`, health check path `/api/health`. Set `MONGODB_URI`, `GROQ_API_KEY`, `JWT_SECRET`, and `CORS_ORIGINS` (the Vercel URL, no trailing slash).
+- **Database (Atlas):** create a cluster and a database user, and allow Render's addresses under Network Access.
+- **Frontend (Vercel):** import the repo with the Vite preset (build command `npm run build`, output directory `dist`). Set `API_BASE` to the Render URL before deploying.
 
 ## API overview
 
-Both backends expose the same routes. Everything except health, auth status, register, and login needs `Authorization: Bearer <token>`.
+Everything except health, auth status, register, and login needs `Authorization: Bearer <token>`.
 
 | Method | Route | Description |
 | --- | --- | --- |
@@ -137,25 +135,19 @@ Both backends expose the same routes. Everything except health, auth status, reg
 ```
 prismchat/
 ├── frontend/            React app (components, services, types)
-├── server.ts            Node server: Vite, Express API, WebSocket, optional Spring proxy
 ├── backend/             Spring Boot service (controllers, services, security, MongoDB models)
 │   ├── Dockerfile
 │   └── docker-compose.yml
+├── server.ts            Optional Node + SQLite backend and Vite dev server
 ├── index.html
-├── vite.config.ts
-└── .env.example
+└── vite.config.ts
 ```
 
-## Current limitations and roadmap
+## Limitations and roadmap
 
-- The assistant answers from the model's own knowledge. **Retrieval-augmented generation (RAG)** over a document set, with source citations, is the next planned feature.
-- There is no automated evaluation set yet. Planned: a small question set with expected answers and a score tracked per prompt change.
+- The assistant answers from the model's own training knowledge. It cannot browse the web, so recent facts can be out of date.
+- Planned: **retrieval-augmented generation (RAG)** over a document set, with source citations.
+- Planned: a small evaluation set (questions with expected answers) to score prompt and model changes.
 - There are no automated tests yet.
-- The frontend is Vite + React and the real-time layer uses plain WebSockets (not Next.js or Socket.io).
-- Deployment targets: frontend on Vercel, backend on Render (Docker), database on MongoDB Atlas.
-
-<!--
-Screenshots: save images in docs/ and add them here, for example:
-![Chat](docs/chat.png)
-![Admin analytics](docs/admin.png)
--->
+- The daily limits are by account and network address. A new account on a new network gets a fresh allowance.
+- Real-time chat uses plain WebSockets; replies arrive as complete messages, not token by token.
